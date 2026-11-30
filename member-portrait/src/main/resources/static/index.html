@@ -10,17 +10,16 @@
 <body>
   <header class="masthead">
     <div class="frame masthead-inner">
-      <div class="wordmark"><span class="mark" aria-hidden="true"></span>mall</div>
-      <span class="workspace-label">会员分析</span>
+      <div class="wordmark"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>mall<span class="workspace-label">会员分析</span></div>
+      <nav id="report-links" aria-label="报告章节" hidden><a href="#profile-heading">画像</a><a href="#evidence-section">来源证据</a></nav>
     </div>
   </header>
   <main class="frame">
-    <h1>会员画像工作台</h1>
+    <div class="page-heading"><h1>会员画像工作台</h1><p>查看会员近 30 天的浏览、支付与来源记录。</p></div>
     <div class="layout">
       <aside>
         <section class="panel control">
           <h2>数据接入</h2>
-          <p class="help">将订单与浏览事件归到同一会员。</p>
           <button type="button" id="seed" class="secondary full">导入双源样例</button>
           <details class="import-file">
             <summary>导入自己的数据</summary>
@@ -60,21 +59,21 @@
         </section>
       </aside>
       <section class="panel dossier" aria-labelledby="profile-heading">
-        <div class="dossier-heading"><div><span class="muted">会员档案</span><h2 id="profile-heading">M001</h2></div><span id="snapshot-date"></span></div>
+        <div class="dossier-heading"><div><span class="member-label">会员档案</span><h2 id="profile-heading">M001</h2></div><span id="snapshot-date"></span></div>
         <div id="empty" class="empty"><strong>尚无画像快照</strong><p>导入双源样例，再分析会员 M001，即可查看指标与来源记录。</p></div>
         <div id="result" hidden>
           <div class="numbers">
-            <div><span>浏览事件</span><strong id="views"></strong></div>
-            <div><span>支付事件</span><strong id="payments"></strong></div>
+            <div><span><i class="swatch view" aria-hidden="true"></i>浏览事件</span><strong id="views"></strong></div>
+            <div><span><i class="swatch pay" aria-hidden="true"></i>支付事件</span><strong id="payments"></strong></div>
             <div><span>涉及品类</span><strong id="categories-count"></strong></div>
           </div>
-          <section class="report-section"><div class="section-heading"><h3>行为摘要</h3><span class="tag" id="mode"></span></div>
+          <section class="report-section summary-section"><div class="section-heading"><h3>行为摘要</h3><span class="tag" id="mode"></span></div>
             <p id="summary"></p><p class="muted small" id="cost"></p>
           </section>
-          <section class="report-section"><h3>品类分布</h3>
-            <table><thead><tr><th scope="col">品类</th><th scope="col" class="numeric">浏览</th><th scope="col" class="numeric">支付</th></tr></thead><tbody id="categories"></tbody></table>
+          <section class="report-section" id="category-section"><h3>品类分布</h3>
+            <table class="category-table"><thead><tr><th scope="col">品类</th><th scope="col" class="numeric">浏览</th><th scope="col" class="numeric">支付</th></tr></thead><tbody id="categories"></tbody></table>
           </section>
-          <section class="report-section"><div class="section-heading"><h3>来源证据</h3><span class="muted small" id="evidence-count"></span></div>
+          <section class="report-section" id="evidence-section"><div class="section-heading"><h3>来源证据</h3><span class="muted small" id="evidence-count"></span></div>
             <div class="table-wrap" tabindex="0" role="region" aria-label="来源证据明细">
               <table class="evidence"><thead><tr><th scope="col">来源 / 事件编号</th><th scope="col">行为</th><th scope="col">商品 / 品类</th><th scope="col">外部账号</th><th scope="col">发生时间</th></tr></thead><tbody id="evidence"></tbody></table>
             </div>

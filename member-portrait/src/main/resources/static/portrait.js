@@ -51,6 +51,12 @@ function appendCell(row, value, detail) {
   return cell;
 }
 
+function showNoRows(table, columns, label) {
+  const cell = appendCell(table.insertRow(), label);
+  cell.colSpan = columns;
+  cell.className = 'no-rows';
+}
+
 function appendReceipts(cell, memberId, event) {
   if (!event.businessKey) return;
   const details = document.createElement('details');
@@ -83,6 +89,7 @@ function appendReceipts(cell, memberId, event) {
 }
 
 function showEmpty(memberId, title, hint) {
+  byId('report-links').hidden = true;
   byId('profile-heading').textContent = memberId;
   byId('snapshot-date').textContent = '';
   byId('result').hidden = true;
@@ -93,6 +100,7 @@ function showEmpty(memberId, title, hint) {
 }
 
 function showSnapshot(snapshot) {
+  byId('report-links').hidden = false;
   byId('profile-heading').textContent = snapshot.memberId;
   byId('snapshot-date').textContent = '近 30 天 · 截至 ' + formatDate(snapshot.asOf);
   byId('views').textContent = number.format(snapshot.views);
@@ -110,22 +118,39 @@ function showSnapshot(snapshot) {
   }
   const categories = byId('categories');
   categories.replaceChildren();
+  const scale = snapshot.categories.reduce((max, item) => Math.max(max, item.views + item.payments), 1);
   for (const category of snapshot.categories) {
     const row = categories.insertRow();
-    appendCell(row, category.category);
+    const name = appendCell(row, category.category);
+    const bar = document.createElement('div');
+    bar.className = 'category-bar';
+    bar.setAttribute('aria-hidden', 'true');
+    for (const [kind, count] of [['view', category.views], ['pay', category.payments]]) {
+      const segment = document.createElement('i');
+      segment.className = kind;
+      segment.style.width = (100 * count / scale) + '%';
+      bar.appendChild(segment);
+    }
+    name.appendChild(bar);
     appendCell(row, number.format(category.views)).className = 'numeric';
     appendCell(row, number.format(category.payments)).className = 'numeric';
   }
+  if (!snapshot.categories.length) showNoRows(categories, 3, '近 30 天没有可统计的品类。');
   const evidence = byId('evidence');
   evidence.replaceChildren();
   for (const event of snapshot.evidence) {
     const row = evidence.insertRow();
     appendReceipts(appendCell(row, event.source, event.eventId), snapshot.memberId, event);
-    appendCell(row, { VIEW: '浏览', PAY: '支付' }[event.type] || event.type);
+    const action = appendCell(row, '');
+    const label = document.createElement('span');
+    label.className = 'event-type ' + (event.type === 'PAY' ? 'pay' : 'view');
+    label.textContent = { VIEW: '浏览', PAY: '支付' }[event.type] || event.type;
+    action.appendChild(label);
     appendCell(row, event.product, event.category);
     appendCell(row, event.externalId);
     appendCell(row, formatDate(event.occurredAt));
   }
+  if (!snapshot.evidence.length) showNoRows(evidence, 5, '近 30 天没有来源记录。');
   const total = snapshot.views + snapshot.payments;
   byId('evidence-count').textContent = snapshot.evidence.length < total
     ? '最近 ' + number.format(snapshot.evidence.length) + ' 条 / 共 ' + number.format(total) + ' 条'

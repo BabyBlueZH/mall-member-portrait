@@ -49,6 +49,9 @@ def main():
         expect(page.locator("#evidence tr")).to_have_count(4)
         expect(page.locator("#evidence")).to_contain_text("demo-order")
         expect(page.locator("#evidence")).to_contain_text("demo-browse")
+        expect(page.locator(".category-bar")).to_have_count(2)
+        page.get_by_role("link", name="来源证据").click()
+        assert page.url.endswith("#evidence-section")
         page.get_by_text("来源回执", exact=True).click()
         expect(page.locator(".event-receipts li")).to_have_text("demo-order / P1 · 计入画像")
         page.get_by_text("来源回执", exact=True).click()
@@ -58,9 +61,13 @@ def main():
 
         page.set_viewport_size({"width": 390, "height": 844})
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        assert page.locator(".table-wrap").evaluate("(area) => area.scrollWidth <= area.clientWidth")
         expect(page.locator("#summary")).to_be_visible()
         if args.screenshot_dir:
             page.screenshot(path=args.screenshot_dir / "portrait-mobile.png", full_page=True)
+        page.set_viewport_size({"width": 320, "height": 780})
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        page.set_viewport_size({"width": 390, "height": 844})
         page.get_by_label("会员编号", exact=True).fill("NO-SUCH-SMOKE-MEMBER")
         page.get_by_role("button", name="查看已有画像").click()
         expect(page.locator("#empty")).to_contain_text("尚无画像快照")
@@ -89,6 +96,9 @@ def main():
         expect(page.locator("#batch-jobs li")).to_have_count(2)
         for job_id in batch_ids:
             assert any(f"任务 {job_id} ·" in text for text in page.locator("#batch-jobs li").all_text_contents())
+        page.get_by_label("会员编号", exact=True).fill("SMOKE-UI")
+        page.get_by_role("button", name="查看已有画像").click()
+        expect(page.locator("#evidence .no-rows")).to_contain_text("近 30 天没有来源记录")
         assert not failures, failures
         print("PASS: duplicate import, two analysis jobs, cached summary, 3 views / 1 payment, "
               "two sources, receipts, mobile layout, persisted snapshot, custom JSON import and resume after page reload")
