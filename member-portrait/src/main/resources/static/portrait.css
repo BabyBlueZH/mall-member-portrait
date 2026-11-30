@@ -50,6 +50,9 @@ progress { width: 100%; height: 7px; accent-color: #287d72; }
 .job-ref, .small { font-size: 12px; }
 .job-ref { overflow-wrap: anywhere; color: var(--muted); }
 #batch-jobs { padding-left: 1.3em; font-size: 12px; overflow-wrap: anywhere; color: var(--muted); }
+.event-receipts { margin-top: 4px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.event-receipts summary { cursor: pointer; color: var(--blue); }
+.event-receipts ul { padding-left: 1.2em; margin: 4px 0 0; }
 .dossier { overflow: hidden; border-top: 4px solid #397368; }
 .dossier-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 24px 27px 17px; background: #f6f8f1; border-bottom: 1px solid var(--line); }
 .dossier-heading .muted { font-size: 13px; }

@@ -27,6 +27,7 @@ public class PortraitStore {
     public record Batch(List<Identity> members, List<Event> events) {}
     public record ImportResult(int inserted, int duplicates) {}
     public record DemoResult(String memberId, int inserted, int duplicates) {}
+    public record Receipt(Event event, boolean counted) {}
     private record DemoSeed(Instant time, String suffix) {}
 
     private final JdbcTemplate db;
@@ -160,7 +161,8 @@ public class PortraitStore {
                 new Event("demo-browse","V1"+suffix,"VIS-7","VIEW","机械键盘","数码配件",base.minusSeconds(86400)),
                 new Event("demo-browse","V2"+suffix,"VIS-7","VIEW","无线鼠标","数码配件",base.minusSeconds(7200)),
                 new Event("demo-browse","V3"+suffix,"VIS-7","VIEW","咖啡杯","生活用品",base.minusSeconds(3600)),
-                new Event("demo-order","P1"+suffix,"BUY-42","PAY","机械键盘","数码配件",base.minusSeconds(60)));
+                new Event("demo-order","P1"+suffix,"BUY-42","PAY","机械键盘","数码配件",
+                        base.minusSeconds(60), "demo:order:P1"+suffix));
             var result = write(new Batch(aliases,events));
             return new DemoResult("M001",result.inserted(),result.duplicates());
         });
@@ -168,5 +170,18 @@ public class PortraitStore {
 
     public List<String> members() {
         return db.queryForList("SELECT DISTINCT member_id FROM portrait_identity ORDER BY member_id",String.class);
+    }
+
+    public List<Receipt> receipts(String memberId, String type, String businessKey) {
+        check(memberId, 120, "memberId");
+        check(businessKey, 160, "businessKey");
+        if (!"VIEW".equals(type) && !"PAY".equals(type)) {
+            throw new ResponseStatusException(BAD_REQUEST, "type 需为 VIEW 或 PAY");
+        }
+        return db.query("""
+                SELECT * FROM portrait_event WHERE member_id=? AND event_type=? AND business_key=?
+                ORDER BY seq LIMIT 100
+                """, (rs, row) -> new Receipt(event(rs), !rs.getBoolean("duplicate_business")),
+                memberId, type, businessKey);
     }
 }

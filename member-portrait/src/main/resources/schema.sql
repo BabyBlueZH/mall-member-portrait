@@ -15,6 +15,7 @@ CREATE INDEX IF NOT EXISTS ix_portrait_event_member ON portrait_event(member_id,
 ALTER TABLE portrait_event ADD COLUMN IF NOT EXISTS business_key VARCHAR(160);
 ALTER TABLE portrait_event ADD COLUMN IF NOT EXISTS duplicate_business BOOLEAN NOT NULL DEFAULT FALSE;
 CREATE INDEX IF NOT EXISTS ix_portrait_event_canonical ON portrait_event(member_id,duplicate_business,seq);
+CREATE INDEX IF NOT EXISTS ix_portrait_event_receipts ON portrait_event(member_id,event_type,business_key,seq);
 CREATE TABLE IF NOT EXISTS portrait_business_event (
     event_type VARCHAR(8) NOT NULL, business_key VARCHAR(160) NOT NULL,
     member_id VARCHAR(120) NOT NULL, PRIMARY KEY(event_type,business_key)

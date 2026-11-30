@@ -4,7 +4,10 @@ const byId = id => document.getElementById(id);
 const api = '/api/portrait';
 const number = new Intl.NumberFormat('zh-CN');
 const dateTime = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'medium' });
-const jobStates = { PENDING: '等待执行', RUNNING: '正在分析', SUCCEEDED: '分析完成', FAILED: '分析失败' };
+const jobStates = {
+  PENDING: '等待执行', RUNNING: '正在分析', SUCCEEDED: '分析完成', FAILED: '分析失败', MISSING: '任务已不存在',
+};
+const trackingKey = 'portrait.active-jobs';
 
 async function request(path, options) {
   const response = await fetch(api + path, { ...options, cache: 'no-store' });
@@ -25,7 +28,7 @@ function message(id, value, error = false) {
 
 function setBusy(busy) {
   for (const element of document.querySelectorAll(
-    '#query input, #query button, #file-form input, #file-form button, #batch-query input, #batch-query button, #seed'
+    '#query input, #query button, #file-form input, #file-form button, #batch-query input, #batch-query button, #seed, #resume'
   )) {
     element.disabled = busy;
   }
@@ -46,6 +49,37 @@ function appendCell(row, value, detail) {
     cell.appendChild(description);
   }
   return cell;
+}
+
+function appendReceipts(cell, memberId, event) {
+  if (!event.businessKey) return;
+  const details = document.createElement('details');
+  details.className = 'event-receipts';
+  const toggle = document.createElement('summary');
+  toggle.textContent = '来源回执';
+  const list = document.createElement('ul');
+  list.setAttribute('aria-live', 'polite');
+  details.append(toggle, list);
+  cell.appendChild(details);
+  let loaded = false;
+  details.addEventListener('toggle', async () => {
+    if (!details.open || loaded) return;
+    loaded = true;
+    list.textContent = '正在读取…';
+    const params = new URLSearchParams({ type: event.type, businessKey: event.businessKey });
+    try {
+      const receipts = await request('/members/' + encodeURIComponent(memberId) + '/receipts?' + params);
+      list.replaceChildren(...receipts.map(receipt => {
+        const item = document.createElement('li');
+        const row = receipt.event;
+        item.textContent = row.source + ' / ' + row.eventId + (receipt.counted ? ' · 计入画像' : ' · 跨源重复');
+        return item;
+      }));
+    } catch {
+      list.textContent = '读取失败，折叠后可重试。';
+      loaded = false;
+    }
+  });
 }
 
 function showEmpty(memberId, title, hint) {
@@ -86,7 +120,7 @@ function showSnapshot(snapshot) {
   evidence.replaceChildren();
   for (const event of snapshot.evidence) {
     const row = evidence.insertRow();
-    appendCell(row, event.source, event.eventId).title = event.businessKey || '';
+    appendReceipts(appendCell(row, event.source, event.eventId), snapshot.memberId, event);
     appendCell(row, { VIEW: '浏览', PAY: '支付' }[event.type] || event.type);
     appendCell(row, event.product, event.category);
     appendCell(row, event.externalId);
@@ -148,6 +182,89 @@ function showJob(job) {
   message('job-message', jobStates[job.status] || job.status, job.status === 'FAILED');
 }
 
+function trackedJobs() {
+  try {
+    const tracking = JSON.parse(sessionStorage.getItem(trackingKey));
+    if (tracking && typeof tracking.batch === 'boolean' && Array.isArray(tracking.ids) &&
+        tracking.ids.length > 0 && tracking.ids.length <= 8 && tracking.ids.every(Number.isSafeInteger)) {
+      return tracking;
+    }
+  } catch {
+    // A blocked or cleared browser session does not affect server-side task persistence.
+  }
+  return null;
+}
+
+function rememberJobs(tracking) {
+  try {
+    if (tracking) sessionStorage.setItem(trackingKey, JSON.stringify(tracking));
+    else sessionStorage.removeItem(trackingKey);
+  } catch {
+    // Polling still works in the current document when storage is disabled.
+  }
+}
+
+function getJob(id) {
+  return request('/jobs/' + encodeURIComponent(id)).catch(error => {
+    if (error.status === 404) return { id, status: 'MISSING', progress: 0 };
+    throw error;
+  });
+}
+
+async function followJobs(tracking, jobs) {
+  const { batch, ids } = tracking;
+  const active = job => job.status === 'PENDING' || job.status === 'RUNNING';
+  const show = batch ? showBatchJobs : current => showJob(current[0]);
+  byId('resume').hidden = true;
+  byId('batch-jobs').hidden = !batch;
+  byId('job-box').hidden = batch;
+  if (batch) byId('batch-query').closest('details').open = true;
+  try {
+    jobs ??= await Promise.all(ids.map(getJob));
+    const deadline = Date.now() + 120000;
+    while (jobs.some(active)) {
+      show(jobs);
+      if (Date.now() >= deadline) throw new Error('任务仍在后台运行。');
+      await new Promise(resolve => setTimeout(resolve, 450));
+      jobs = await Promise.all(jobs.map(job => active(job) ? getJob(job.id) : job));
+    }
+  } catch (error) {
+    message('job-message', error.message, true);
+    byId('resume').hidden = false;
+    return;
+  }
+
+  rememberJobs(null);
+  show(jobs);
+  const completed = jobs.filter(job => job.status === 'SUCCEEDED');
+  if (batch) {
+    message('job-message', '批量分析完成：' + completed.length + '/' + jobs.length + ' 项成功。',
+      completed.length < jobs.length);
+  } else if (!completed.length) {
+    message('job-message', jobs[0].error || '任务已不存在，请重新提交。', true);
+  }
+  if (completed.length) {
+    byId('member').value = completed[0].memberId;
+    await loadSnapshot(completed[0].memberId);
+  }
+}
+
+async function resumeTracking() {
+  const tracking = trackedJobs();
+  if (!tracking) {
+    byId('resume').hidden = true;
+    return viewExisting();
+  }
+  setBusy(true);
+  try {
+    await followJobs(tracking);
+  } catch (error) {
+    message('job-message', error.message, true);
+  } finally {
+    setBusy(false);
+  }
+}
+
 byId('seed').addEventListener('click', async () => {
   setBusy(true);
   message('seed-message', '正在导入…');
@@ -167,6 +284,7 @@ byId('seed').addEventListener('click', async () => {
 });
 
 byId('load').addEventListener('click', viewExisting);
+byId('resume').addEventListener('click', resumeTracking);
 byId('file-form').addEventListener('submit', async event => {
   event.preventDefault();
   const file = byId('batch').files[0];
@@ -194,19 +312,12 @@ byId('query').addEventListener('submit', async event => {
   message('job-message', '正在提交任务…');
   setBusy(true);
   try {
-    let job = await request('/jobs', {
+    const job = await request('/jobs', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ memberId }),
     });
-    const deadline = Date.now() + 120000;
-    showJob(job);
-    while (job.status === 'PENDING' || job.status === 'RUNNING') {
-      if (Date.now() >= deadline) throw new Error('此次等待已结束，可稍后查看已有画像。');
-      await new Promise(resolve => setTimeout(resolve, 450));
-      job = await request('/jobs/' + encodeURIComponent(job.id));
-      showJob(job);
-    }
-    if (job.status !== 'SUCCEEDED') throw new Error(job.error || '画像任务未成功，请检查数据后重试。');
-    await loadSnapshot(memberId);
+    const tracking = { batch: false, ids: [job.id] };
+    rememberJobs(tracking);
+    await followJobs(tracking, [job]);
   } catch (error) {
     message('job-message', error.message, true);
   } finally {
@@ -219,7 +330,7 @@ function showBatchJobs(jobs) {
   list.hidden = false;
   list.replaceChildren(...jobs.map(job => {
     const item = document.createElement('li');
-    item.textContent = job.memberId + ' · 任务 ' + job.id + ' · ' +
+    item.textContent = (job.memberId ? job.memberId + ' · ' : '') + '任务 ' + job.id + ' · ' +
       (jobStates[job.status] || job.status) + ' · ' + job.progress + '%';
     return item;
   }));
@@ -236,25 +347,12 @@ byId('batch-query').addEventListener('submit', async event => {
   byId('job-box').hidden = true;
   message('job-message', '正在提交批量任务…');
   try {
-    let jobs = await request('/jobs/batch', {
+    const jobs = await request('/jobs/batch', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ memberIds }),
     });
-    const active = job => job.status === 'PENDING' || job.status === 'RUNNING';
-    const deadline = Date.now() + 120000;
-    showBatchJobs(jobs);
-    while (jobs.some(active)) {
-      if (Date.now() >= deadline) throw new Error('此次等待已结束，可稍后查看已有画像。');
-      await new Promise(resolve => setTimeout(resolve, 450));
-      jobs = await Promise.all(jobs.map(job => active(job) ? request('/jobs/' + job.id) : job));
-      showBatchJobs(jobs);
-    }
-    const completed = jobs.filter(job => job.status === 'SUCCEEDED');
-    message('job-message', '批量分析完成：' + completed.length + '/' + jobs.length + ' 项成功。',
-      completed.length < jobs.length);
-    if (completed.length) {
-      byId('member').value = completed[0].memberId;
-      await loadSnapshot(completed[0].memberId);
-    }
+    const tracking = { batch: true, ids: jobs.map(job => job.id) };
+    rememberJobs(tracking);
+    await followJobs(tracking, jobs);
   } catch (error) {
     message('job-message', error.message, true);
   } finally {
@@ -263,4 +361,4 @@ byId('batch-query').addEventListener('submit', async event => {
 });
 
 members().catch(error => message('seed-message', '未能读取会员列表。' + error.message, true));
-viewExisting();
+resumeTracking();

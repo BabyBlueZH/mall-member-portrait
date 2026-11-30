@@ -24,8 +24,11 @@ java -jar member-portrait/target/member-portrait-1.0.0.jar
 | 批量提交 | `POST /api/portrait/jobs/batch`，请求体为 `{"memberIds":["member-1","member-2"]}` |
 | 轮询进度 | `GET /api/portrait/jobs/{id}`，读取 `status` 和 `progress` |
 | 读取最新快照 | `GET /api/portrait/members/{memberId}` |
+| 追溯同一业务键的来源回执 | `GET /api/portrait/members/{memberId}/receipts?type=PAY&businessKey=...` |
 
 提交返回 HTTP 202 和任务 ID，批量请求为每个会员返回一个任务。客户端轮询到 `SUCCEEDED` 后读取快照。若返回 `FAILED`，查看任务的 `error`。任务以提交时的事件序列上界计算，处理中的新事件由后续刷新纳入。同一会员按任务顺序处理，分段扫描保存游标与进度，服务重启可继续未完成任务。
+
+同一浏览器标签页刷新后会继续查看原任务。等待较久或轮询网络失败时，可点击「继续查看任务进度」。画像表展示最近 100 条计入统计的事件，带业务键的事件可展开来源回执，区分计入与跨源重复。回执反映当前已导入的数据，每个业务键至多显示最早 100 条。
 
 ## 导入格式和去重
 
@@ -73,7 +76,9 @@ java -jar mall-portal/target/mall-portal-1.0-SNAPSHOT.jar --server.address=127.0
 python member-portrait/scripts/verify_mall.py --portal http://127.0.0.1:48185 --mysql-port 43327 --disposable-db
 ```
 
-实测通过注册、登录、写入三条浏览记录、读取一张已付测试订单并生成画像。带两件商品的已付订单计一次，未付订单被过滤。重复同步返回 0 新增、4 重复。支付状态由测试脚本写入隔离数据库，验收范围为事件接入与画像。
+验证脚本先同步零订单会员的三条浏览，再写入并同步测试订单。带两件商品的已付订单计一次，未付订单被过滤。重复同步返回 0 新增、4 重复。支付状态由测试脚本写入隔离数据库，验收范围为事件接入与画像。
+
+同步沿用 mall 的分页接口并逐页提交。某一页失败后可重复运行。若源端在同步期间插入或删除数据，页偏移可能使本次遍历漏读，建议在数据稳定时再跑一次。需要实时、完整地捕获源库变化时，应使用可持续推进的上游游标或变更日志。
 
 ## 验证恢复、模型调用和数据量
 

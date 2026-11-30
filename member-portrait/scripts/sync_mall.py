@@ -33,7 +33,11 @@ def source_pages(base, path, params, token):
         if result.get("code") != 200:
             raise ValueError(f"mall rejected {path} (code={result.get('code')})")
         page = result["data"]
-        yield page["list"]
+        rows = page.get("list")
+        if rows is not None and not isinstance(rows, list):
+            raise ValueError(f"mall pagination returned a non-array list for {path}")
+        # Upstream may omit the list entirely for a member without orders.
+        yield rows if rows is not None else []
         # mall's Mongo pageNum is zero-based in the response; both requests are one-based.
         if number >= page["totalPage"]:
             return

@@ -47,6 +47,11 @@ class PortraitWorkflowTest {
         assertThat(snapshot.path("jobId").asLong()).isEqualTo(job);
         assertThat(snapshot.path("payments").asInt()).isEqualTo(1);
         assertThat(snapshot.path("evidence").size()).isEqualTo(1);
+        http.perform(get("/api/portrait/members/MK/receipts").param("type", "PAY").param("businessKey", "mall:order:8"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].counted").value(true)).andExpect(jsonPath("$[1].counted").value(false));
+        http.perform(get("/api/portrait/members/OTHER/receipts").param("type", "PAY").param("businessKey", "mall:order:8"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
     }
 
     @Test

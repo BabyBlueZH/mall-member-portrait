@@ -30,4 +30,10 @@ class PortraitController {
     PortraitJobs.Job job(@PathVariable("id") long id) { return jobs.job(id); }
     @GetMapping("/members/{memberId}")
     JsonNode snapshot(@PathVariable("memberId") String memberId) { return jobs.snapshot(memberId); }
+    @GetMapping("/members/{memberId}/receipts")
+    List<PortraitStore.Receipt> receipts(@PathVariable("memberId") String memberId,
+                                         @RequestParam("type") String type,
+                                         @RequestParam("businessKey") String businessKey) {
+        return store.receipts(memberId, type, businessKey);
+    }
 }

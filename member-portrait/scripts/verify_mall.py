@@ -46,6 +46,9 @@ def verify(args):
         created = request(args.portal + "/member/readHistory/create", {"productId": int(product)}, token)
         assert created["code"] == 200, created
 
+    observed = sync(args.portal, args.portrait, token)
+    assert (observed["inserted"], observed["duplicates"]) == (3, 0), observed
+
     # Seed an already-paid order and an unpaid order. This exercise never calls a payment gateway.
     product_sql(f"""
         INSERT INTO oms_order
@@ -59,7 +62,7 @@ def verify(args):
         WHERE o.order_sn='portrait-{member}-paid';
     """)
     imported = sync(args.portal, args.portrait, token)
-    assert (imported["inserted"], imported["duplicates"]) == (4, 0), imported
+    assert (imported["inserted"], imported["duplicates"]) == (1, 3), imported
     replayed = sync(args.portal, args.portrait, token)
     assert (replayed["inserted"], replayed["duplicates"]) == (0, 4), replayed
     base = args.portrait + "/api/portrait"
@@ -78,7 +81,8 @@ def verify(args):
     payment = next(event for event in snapshot["evidence"] if event["type"] == "PAY")
     assert payment["businessKey"] == f"mall:order:portrait-{member}-paid"
     assert {event["source"] for event in snapshot["evidence"]} == {"mall-read", "mall-order"}
-    print(json.dumps({"jobId": job["id"], "views": 3, "paidOrders": 1, "replayDuplicates": 4}))
+    print(json.dumps({"jobId": job["id"], "views": 3, "paidOrders": 1, "replayDuplicates": 4,
+                      "zeroOrderMemberSync": True}))
 
 
 if __name__ == "__main__":

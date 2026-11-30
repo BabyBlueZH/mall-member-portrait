@@ -31,11 +31,15 @@ def main():
         expect(page.locator("#seed-message")).to_contain_text("新增 0 条，跳过重复 4 条")
 
         analyze = page.get_by_role("button", name="分析会员")
-        for _ in range(2):
+        for attempt in range(2):
             with page.expect_response(lambda r: r.url.endswith("/jobs") and r.request.method == "POST") as queued:
                 analyze.click()
             assert queued.value.ok, queued.value.status
             expect(page.locator("#job-box")).to_be_visible()
+            if attempt == 0:
+                job_id = queued.value.json()["id"]
+                page.reload()
+                expect(page.locator("#job-ref")).to_have_text(f"任务 {job_id}")
             expect(page.locator("#job-message")).to_have_text("分析完成", timeout=120000)
             expect(analyze).to_be_enabled()
         expect(page.locator("#cost")).to_contain_text("复用已有摘要")
@@ -45,6 +49,9 @@ def main():
         expect(page.locator("#evidence tr")).to_have_count(4)
         expect(page.locator("#evidence")).to_contain_text("demo-order")
         expect(page.locator("#evidence")).to_contain_text("demo-browse")
+        page.get_by_text("来源回执", exact=True).click()
+        expect(page.locator(".event-receipts li")).to_have_text("demo-order / P1 · 计入画像")
+        page.get_by_text("来源回执", exact=True).click()
         if args.screenshot_dir:
             args.screenshot_dir.mkdir(parents=True, exist_ok=True)
             page.screenshot(path=args.screenshot_dir / "portrait-desktop.png", full_page=True)
@@ -73,12 +80,18 @@ def main():
         expect(page.locator('option[value="SMOKE-UI"]')).to_have_count(1)
         page.get_by_text("批量分析会员", exact=True).click()
         page.locator("#batch-members").fill("M001，SMOKE-UI")
-        page.get_by_role("button", name="提交批量分析").click()
+        with page.expect_response(lambda r: r.url.endswith("/jobs/batch") and r.request.method == "POST") as batch_job:
+            page.get_by_role("button", name="提交批量分析").click()
+        expect(page.locator("#batch-jobs li")).to_have_count(2)
+        batch_ids = [job["id"] for job in batch_job.value.json()]
+        page.reload()
         expect(page.locator("#job-message")).to_contain_text("2/2 项成功", timeout=120000)
         expect(page.locator("#batch-jobs li")).to_have_count(2)
+        for job_id in batch_ids:
+            assert any(f"任务 {job_id} ·" in text for text in page.locator("#batch-jobs li").all_text_contents())
         assert not failures, failures
         print("PASS: duplicate import, two analysis jobs, cached summary, 3 views / 1 payment, "
-              "two sources, mobile layout, unknown member, persisted snapshot, custom JSON import and batch polling")
+              "two sources, receipts, mobile layout, persisted snapshot, custom JSON import and resume after page reload")
         browser.close()
 
 
